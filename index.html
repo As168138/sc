@@ -1,1 +1,897 @@
----
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>挑码助手 - 出现次数统计版</title>
+<style>
+  :root {
+    --primary: #07c160;
+    --primary-light: #e8f8ef;
+    --border: #dcdfe6;
+    --text: #323233;
+    --gray: #969799;
+    --bg: #f7f8fa;
+    --red: #e53935;
+    --blue: #1e88e5;
+    --green: #43a047;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #fff;
+    color: var(--text);
+    padding-bottom: 40px;
+  }
+  .container {
+    max-width: 520px;
+    margin: 0 auto;
+    background: #fff;
+    min-height: 100vh;
+  }
+  /* 顶部导航 */
+  .navbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 46px;
+    padding: 0 12px;
+    background: #fff;
+    border-bottom: 1px solid #ebedf0;
+  }
+  .navbar .title { font-size: 16px; font-weight: 600; }
+  .navbar .right { display: flex; align-items: center; gap: 8px; }
+  .tag-btn {
+    font-size: 12px;
+    color: var(--primary);
+    border: 1px solid var(--primary);
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: #fff;
+    cursor: pointer;
+  }
+  /* 结果展示框 */
+  .result-panel {
+    padding: 12px;
+  }
+  .mode-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+  .mode-switch {
+    display: flex;
+    background: #f0f2f5;
+    border-radius: 4px;
+    padding: 2px;
+  }
+  .mode-switch span {
+    padding: 3px 10px;
+    border-radius: 3px;
+    cursor: pointer;
+    color: #666;
+    font-size: 12px;
+  }
+  .mode-switch span.active {
+    background: var(--primary);
+    color: #fff;
+    font-weight: 500;
+  }
+  .selected-info {
+    font-size: 12px;
+    color: var(--gray);
+    margin-bottom: 8px;
+    min-height: 18px;
+    word-break: break-all;
+  }
+  .selected-info b { color: var(--primary); }
+  .selected-info .killed { color: var(--red); }
+
+  /* 分组统计结果 */
+  .stat-groups {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    min-height: 90px;
+    max-height: 230px;
+    overflow-y: auto;
+    background: #fafafa;
+    margin-bottom: 10px;
+  }
+  .empty-tip {
+    color: var(--gray);
+    text-align: center;
+    padding: 24px 0;
+    font-size: 14px;
+  }
+  .stat-row {
+    display: flex;
+    align-items: flex-start;
+    padding: 6px 0;
+    border-bottom: 1px dashed #e4e7ed;
+    font-size: 13px;
+  }
+  .stat-row:last-child { border-bottom: none; }
+  .stat-label {
+    flex: 0 0 82px;
+    font-weight: 600;
+    color: var(--primary);
+  }
+  .stat-label span {
+    display: inline-block;
+    background: var(--primary-light);
+    color: var(--primary);
+    padding: 1px 6px;
+    border-radius: 10px;
+    font-size: 12px;
+  }
+  .stat-nums {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .num-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    height: 24px;
+    padding: 0 4px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+  }
+  .num-pill.red { background: var(--red); }
+  .num-pill.blue { background: var(--blue); }
+  .num-pill.green { background: var(--green); }
+  .num-pill.killed-pill { background: #ccc; text-decoration: line-through; }
+
+  /* 49码矩阵球盘 */
+  .ball-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 5px;
+    margin-bottom: 12px;
+  }
+  .ball-cell {
+    position: relative;
+    height: 38px;
+    border: 1px solid #e4e7ed;
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 600;
+    background: #fff;
+    transition: all 0.15s;
+  }
+  .ball-cell.red { color: var(--red); border-color: #ffcdd2; background: #fff8f8; }
+  .ball-cell.blue { color: var(--blue); border-color: #bbdefb; background: #f5faff; }
+  .ball-cell.green { color: var(--green); border-color: #c8e6c9; background: #f6fff7; }
+  .ball-cell.dim { opacity: 0.28; filter: grayscale(0.7); }
+  .ball-cell.killed { opacity: 0.25; text-decoration: line-through; background: #eee !important; color: #999 !important; border-color: #ddd !important; }
+  .ball-cell .count-badge {
+    font-size: 10px;
+    line-height: 1;
+    margin-top: 1px;
+    padding: 1px 4px;
+    border-radius: 6px;
+    background: rgba(0,0,0,0.08);
+    color: #333;
+    font-weight: 700;
+  }
+  .ball-cell.hit-high .count-badge { background: var(--primary); color: #fff; }
+  .ball-cell.hit-mid .count-badge { background: #ff9800; color: #fff; }
+
+  /* 操作按钮 */
+  .btn-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .action-btn {
+    height: 34px;
+    line-height: 32px;
+    text-align: center;
+    border: 1px solid var(--primary);
+    color: var(--primary);
+    border-radius: 4px;
+    font-size: 13px;
+    background: #fff;
+    cursor: pointer;
+    user-select: none;
+  }
+  .action-btn:active { background: var(--primary-light); }
+
+  /* 筛选标签区 */
+  .choose-box {
+    border-top: 1px solid #ebedf0;
+    padding-top: 6px;
+  }
+  .choose-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 7px 12px;
+    border-bottom: 1px solid #f2f3f5;
+    align-items: center;
+  }
+  .choose-item {
+    padding: 4px 10px;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    font-size: 13px;
+    color: #333;
+    background: #fff;
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.12s;
+  }
+  .choose-item.active {
+    border-color: var(--primary);
+    color: var(--primary);
+    background: var(--primary-light);
+    font-weight: 600;
+  }
+  .choose-item.spacer { visibility: hidden; pointer-events: none; }
+
+  /* 杀码弹窗 */
+  .modal-mask {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.45);
+    z-index: 200;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .modal-mask.show { display: flex; }
+  .modal-panel {
+    width: 100%;
+    max-width: 520px;
+    background: #fff;
+    border-radius: 12px 12px 0 0;
+    padding: 14px;
+    max-height: 80vh;
+    overflow-y: auto;
+  }
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 600;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #ebedf0;
+  }
+  .modal-header span { cursor: pointer; color: var(--primary); font-size: 13px; }
+  .sha-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .sha-item {
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .sha-item.active {
+    background: #ffebee;
+    border-color: var(--red);
+    color: var(--red);
+    font-weight: 700;
+  }
+  .toast {
+    position: fixed;
+    left: 50%;
+    top: 45%;
+    transform: translate(-50%, -50%);
+    background: rgba(0,0,0,0.75);
+    color: #fff;
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-size: 13px;
+    z-index: 300;
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <!-- 顶部栏 -->
+  <div class="navbar">
+    <div class="title">挑码助手</div>
+    <div class="right">
+      <button class="tag-btn" onclick="copyResult()">复制结果</button>
+    </div>
+  </div>
+
+  <!-- 结果区 -->
+  <div class="result-panel">
+    <div class="mode-bar">
+      <div class="mode-switch">
+        <span id="modeStat" class="active" onclick="setMode('stat')">次数统计模式</span>
+        <span id="modeAnd" onclick="setMode('and')">交集筛选模式</span>
+      </div>
+      <div style="color:#666;font-size:12px;">
+        命中: <b id="hitTotal" style="color:#07c160;">0</b> 码
+      </div>
+    </div>
+
+    <div class="selected-info" id="selectedInfo">
+      请点击下方条件标签进行挑选
+    </div>
+
+    <!-- 分组显示各数字出现次数 -->
+    <div class="stat-groups" id="statGroups">
+      <div class="empty-tip">未选择条件，下方展示全部 01~49 号码</div>
+    </div>
+
+    <!-- 49码球盘（显示每个数字出现次数） -->
+    <div class="ball-grid" id="ballGrid"></div>
+
+    <!-- 操作按钮 -->
+    <div class="btn-row">
+      <div class="action-btn" onclick="openShaModal()">杀码</div>
+      <div class="action-btn" onclick="clearAll()">清空</div>
+      <div class="action-btn" onclick="copyResult()">复制结果</div>
+      <div class="action-btn" onclick="copyShare()">分享结果</div>
+    </div>
+
+    <!-- 条件标签区 -->
+    <div class="choose-box" id="chooseBox"></div>
+  </div>
+</div>
+
+<!-- 杀码弹窗 -->
+<div class="modal-mask" id="shaModal">
+  <div class="modal-panel">
+    <div class="modal-header">
+      <div>选择杀码（点击排除）</div>
+      <div>
+        <span onclick="clearSha()" style="margin-right:12px;color:#666;">清空杀码</span>
+        <span onclick="closeShaModal()">完成</span>
+      </div>
+    </div>
+    <div class="sha-grid" id="shaGrid"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast">已复制到剪贴板</div>
+
+<script>
+// ==================== 1. 基础数据定义（1~49） ====================
+const NUMS = Array.from({ length: 49 }, (_, i) => i + 1);
+
+// 波色定义
+const WAVE_MAP = {
+  red:   [1,2,7,8,12,13,18,19,23,24,29,30,34,35,40,45,46],
+  blue:  [3,4,9,10,14,15,20,25,26,31,36,37,41,42,47,48],
+  green: [5,6,11,16,17,21,22,27,28,32,33,38,39,43,44,49]
+};
+function getWave(n) {
+  if (WAVE_MAP.red.includes(n)) return 'red';
+  if (WAVE_MAP.blue.includes(n)) return 'blue';
+  return 'green';
+}
+
+// 2026 丙午马年生肖映射（马本命 01,13,25,37,49）
+const ZODIAC_ORDER_2026 = ['马','蛇','龙','兔','虎','牛','鼠','猪','狗','鸡','猴','羊'];
+const ZODIAC_MAP = {};
+const ZODIACS = ['鼠','牛','虎','兔','龙','蛇','马','羊','猴','鸡','狗','猪'];
+ZODIACS.forEach(z => ZODIAC_MAP[z] = []);
+NUMS.forEach(n => {
+  const idx = (n - 1) % 12;
+  const zodiac = ZODIAC_ORDER_2026[idx];
+  ZODIAC_MAP[zodiac].push(n);
+});
+
+// 五行（按常见49码五行表配置）
+const WUXING_MAP = {
+  '金': [2,3,10,11,24,25,32,33,40,41,48,49],
+  '木': [6,7,14,15,22,23,36,37,44,45],
+  '水': [12,13,20,21,28,29,42,43],
+  '火': [1,8,9,16,17,30,31,38,39,46,47],
+  '土': [4,5,18,19,26,27,34,35]
+};
+
+// 十二生肖属性分类
+const ZODIAC_GROUPS = {
+  '家禽': ['牛','马','羊','鸡','狗','猪'],
+  '野兽': ['鼠','虎','兔','龙','蛇','猴'],
+  '天肖': ['牛','兔','龙','马','猴','猪'],
+  '地肖': ['鼠','虎','蛇','羊','鸡','狗'],
+  '前肖': ['鼠','牛','虎','兔','龙','蛇'],
+  '后肖': ['马','羊','猴','鸡','狗','猪'],
+  '左肖': ['鼠','牛','龙','蛇','猴','鸡'],
+  '右肖': ['虎','兔','马','羊','狗','猪'],
+  '阴肖': ['牛','兔','蛇','羊','鸡','猪'],
+  '阳肖': ['鼠','虎','龙','马','猴','狗'],
+  '独字肖': ['鼠','牛','虎','兔','龙','蛇','马','羊','猴','鸡'],
+  '合字肖': ['狗','猪']
+};
+
+// 工具函数：取合数（各位相加）
+function getSumDigits(n) {
+  return Math.floor(n / 10) + (n % 10);
+}
+// 工具函数：取尾数
+function getTail(n) { return n % 10; }
+// 工具函数：取头数
+function getHead(n) { return Math.floor(n / 10); }
+
+// ==================== 2. 条件标签配置 ====================
+// 每项：{ label, fn(n) 返回布尔值 }
+const TAG_ROWS = [
+  [
+    { label: '单', fn: n => n % 2 === 1 },
+    { label: '双', fn: n => n % 2 === 0 },
+    { label: '大', fn: n => n >= 25 },
+    { label: '小', fn: n => n <= 24 }
+  ],
+  [
+    { label: '合单', fn: n => getSumDigits(n) % 2 === 1 },
+    { label: '大单', fn: n => n >= 25 && n % 2 === 1 },
+    { label: '小单', fn: n => n <= 24 && n % 2 === 1 },
+    { label: '合双', fn: n => getSumDigits(n) % 2 === 0 },
+    { label: '大双', fn: n => n >= 25 && n % 2 === 0 },
+    { label: '小双', fn: n => n <= 24 && n % 2 === 0 }
+  ],
+  [
+    { label: '合大', fn: n => getSumDigits(n) >= 7 },
+    { label: '尾大', fn: n => getTail(n) >= 5 },
+    { label: '合小', fn: n => getSumDigits(n) <= 6 },
+    { label: '尾小', fn: n => getTail(n) <= 4 }
+  ],
+  ['金','木','水','火','土'].map(w => ({
+    label: w,
+    fn: n => (WUXING_MAP[w] || []).includes(n)
+  })),
+  [
+    { label: '红波', fn: n => getWave(n) === 'red' },
+    { label: '蓝波', fn: n => getWave(n) === 'blue' },
+    { label: '绿波', fn: n => getWave(n) === 'green' },
+    { label: '家禽', fn: n => ZODIAC_GROUPS['家禽'].includes(getZodiac(n)) },
+    { label: '野兽', fn: n => ZODIAC_GROUPS['野兽'].includes(getZodiac(n)) }
+  ],
+  [
+    { label: '红单', fn: n => getWave(n) === 'red' && n % 2 === 1 },
+    { label: '红双', fn: n => getWave(n) === 'red' && n % 2 === 0 },
+    { label: '蓝单', fn: n => getWave(n) === 'blue' && n % 2 === 1 },
+    { label: '蓝双', fn: n => getWave(n) === 'blue' && n % 2 === 0 },
+    { label: '绿单', fn: n => getWave(n) === 'green' && n % 2 === 1 },
+    { label: '绿双', fn: n => getWave(n) === 'green' && n % 2 === 0 }
+  ],
+  // 生肖两行
+  ZODIACS.slice(0, 6).map(z => ({
+    label: z,
+    fn: n => getZodiac(n) === z
+  })),
+  ZODIACS.slice(6, 12).map(z => ({
+    label: z,
+    fn: n => getZodiac(n) === z
+  })),
+  // 生肖属性
+  ['天肖','左肖','前肖','独字肖','阴肖'].map(k => ({
+    label: k,
+    fn: n => ZODIAC_GROUPS[k].includes(getZodiac(n))
+  })),
+  ['地肖','右肖','后肖','合字肖','阳肖'].map(k => ({
+    label: k,
+    fn: n => ZODIAC_GROUPS[k].includes(getZodiac(n))
+  })),
+  // 尾数
+  [0,1,2,3,4,5].map(t => ({
+    label: `${t}尾`,
+    fn: n => getTail(n) === t
+  })),
+  [
+    ...[6,7,8,9].map(t => ({ label: `${t}尾`, fn: n => getTail(n) === t })),
+    { label: '大尾', fn: n => getTail(n) >= 5 },
+    { label: '小尾', fn: n => getTail(n) <= 4 }
+  ],
+  // 头数
+  [0,1,2].map(h => ({ label: `${h}头`, fn: n => getHead(n) === h })),
+  [3,4].map(h => ({ label: `${h}头`, fn: n => getHead(n) === h })),
+  // 门（1门01-10 ... 5门41-49）
+  [1,2,3].map(m => ({
+    label: `${m}门`,
+    fn: n => Math.min(5, Math.ceil(n / 10)) === m
+  })),
+  [4,5].map(m => ({
+    label: `${m}门`,
+    fn: n => Math.min(5, Math.ceil(n / 10)) === m
+  })),
+  // 段（每段7码：1段01-07 ... 7段43-49）
+  [1,2,3,7].map(s => ({
+    label: `${s}段`,
+    fn: n => Math.ceil(n / 7) === s
+  })),
+  [4,5,6].map(s => ({
+    label: `${s}段`,
+    fn: n => Math.ceil(n / 7) === s
+  })),
+  // 合数
+  [1,2,3].map(c => ({ label: `${c}合`, fn: n => getSumDigits(n) === c })),
+  [4,5,6].map(c => ({ label: `${c}合`, fn: n => getSumDigits(n) === c })),
+  [7,8,9].map(c => ({ label: `${c}合`, fn: n => getSumDigits(n) === c })),
+  [10,11,12].map(c => ({ label: `${c}合`, fn: n => getSumDigits(n) === c })),
+  [{ label: '13合', fn: n => getSumDigits(n) === 13 }],
+  // 合尾
+  [0,1,2].map(t => ({ label: `${t}合尾`, fn: n => getSumDigits(n) % 10 === t })),
+  [3,4,5].map(t => ({ label: `${t}合尾`, fn: n => getSumDigits(n) % 10 === t })),
+  [6,7,8].map(t => ({ label: `${t}合尾`, fn: n => getSumDigits(n) % 10 === t })),
+  [{ label: '9合尾', fn: n => getSumDigits(n) % 10 === 9 }],
+  // 头单/头双
+  [0,1,2].map(h => ({ label: `${h}头单`, fn: n => getHead(n) === h && n % 2 === 1 })),
+  [3,4].map(h => ({ label: `${h}头单`, fn: n => getHead(n) === h && n % 2 === 1 })),
+  [0,1,2].map(h => ({ label: `${h}头双`, fn: n => getHead(n) === h && n % 2 === 0 })),
+  [3,4].map(h => ({ label: `${h}头双`, fn: n => getHead(n) === h && n % 2 === 0 })),
+  // 3余
+  [0,1,2].map(r => ({ label: `3余${r}`, fn: n => n % 3 === r })),
+  // 4余
+  [0,1,2].map(r => ({ label: `4余${r}`, fn: n => n % 4 === r })),
+  [{ label: '4余3', fn: n => n % 4 === 3 }],
+  // 5余
+  [0,1,2].map(r => ({ label: `5余${r}`, fn: n => n % 5 === r })),
+  [3,4].map(r => ({ label: `5余${r}`, fn: n => n % 5 === r })),
+  // 6余
+  [0,1,2].map(r => ({ label: `6余${r}`, fn: n => n % 6 === r })),
+  [3,4,5].map(r => ({ label: `6余${r}`, fn: n => n % 6 === r })),
+  // 7余
+  [0,1,2,6].map(r => ({ label: `7余${r}`, fn: n => n % 7 === r })),
+  [3,4,5].map(r => ({ label: `7余${r}`, fn: n => n % 7 === r })),
+  // 位置/形态码
+  [
+    { label: '楼上码', fn: n => n <= 12 },
+    { label: '前落码', fn: n => n >= 1 && n <= 12 },
+    { label: '左边码', fn: n => n % 7 >= 1 && n % 7 <= 3 },
+    { label: '内围码', fn: n => n >= 13 && n <= 37 },
+    { label: '中数', fn: n => n >= 13 && n <= 37 }
+  ],
+  [
+    { label: '楼下码', fn: n => n >= 38 },
+    { label: '后落码', fn: n => n >= 38 },
+    { label: '右边码', fn: n => n % 7 === 0 || n % 7 >= 4 },
+    { label: '外围码', fn: n => n <= 12 || n >= 38 },
+    { label: '边数', fn: n => n <= 12 || n >= 38 }
+  ]
+];
+
+function getZodiac(n) {
+  return ZODIAC_ORDER_2026[(n - 1) % 12];
+}
+
+// ==================== 3. 状态管理 ====================
+let selectedTags = new Set(); // 存放 label
+let killedNums = new Set();   // 存放 1~49
+let currentMode = 'stat';     // 'stat' | 'and'
+
+// 构建标签 -> 判定函数映射
+const TAG_FN_MAP = {};
+TAG_ROWS.forEach(row => row.forEach(item => {
+  if (item && item.label) TAG_FN_MAP[item.label] = item.fn;
+}));
+
+// ==================== 4. 渲染界面 ====================
+function renderChooseBox() {
+  const box = document.getElementById('chooseBox');
+  box.innerHTML = '';
+  TAG_ROWS.forEach(row => {
+    const rowDiv = document.createElement('div');
+    rowDiv.className = 'choose-row';
+    row.forEach(item => {
+      if (!item) return;
+      const el = document.createElement('div');
+      el.className = 'choose-item' + (selectedTags.has(item.label) ? ' active' : '');
+      el.textContent = item.label;
+      el.onclick = () => toggleTag(item.label);
+      rowDiv.appendChild(el);
+    });
+    box.appendChild(rowDiv);
+  });
+}
+
+function renderShaGrid() {
+  const grid = document.getElementById('shaGrid');
+  grid.innerHTML = '';
+  // 1~49
+  NUMS.forEach(n => {
+    const el = document.createElement('div');
+    const str = String(n).padStart(2, '0');
+    el.className = 'sha-item' + (killedNums.has(n) ? ' active' : '');
+    el.textContent = str;
+    el.onclick = () => {
+      if (killedNums.has(n)) killedNums.delete(n);
+      else killedNums.add(n);
+      renderShaGrid();
+      calculateAndRender();
+    };
+    grid.appendChild(el);
+  });
+  // 12生肖杀肖
+  ZODIACS.forEach(z => {
+    const el = document.createElement('div');
+    const numsOfZ = ZODIAC_MAP[z];
+    const allKilled = numsOfZ.every(n => killedNums.has(n));
+    el.className = 'sha-item' + (allKilled ? ' active' : '');
+    el.textContent = z;
+    el.onclick = () => {
+      if (allKilled) numsOfZ.forEach(n => killedNums.delete(n));
+      else numsOfZ.forEach(n => killedNums.add(n));
+      renderShaGrid();
+      calculateAndRender();
+    };
+    grid.appendChild(el);
+  });
+}
+
+// ==================== 5. 核心统计计算 ====================
+function calculateAndRender() {
+  // 更新已选提示
+  const infoEl = document.getElementById('selectedInfo');
+  const tagArr = Array.from(selectedTags);
+  let infoHtml = '';
+  if (tagArr.length > 0) {
+    infoHtml += `已选条件(${tagArr.length})：<b>${tagArr.join('、')}</b>`;
+  } else {
+    infoHtml += '请点击下方条件标签进行挑选';
+  }
+  if (killedNums.size > 0) {
+    const kStr = Array.from(killedNums).sort((a,b)=>a-b).map(n=>String(n).padStart(2,'0')).join(' ');
+    infoHtml += `<div class="killed" style="margin-top:4px;">已杀码(${killedNums.size})：${kStr}</div>`;
+  }
+  infoEl.innerHTML = infoHtml;
+
+  // 计算每个号码 01~49 的出现次数
+  // countMap[n] = 命中的已选条件个数
+  const countMap = {};
+  const activeFns = tagArr.map(label => TAG_FN_MAP[label]).filter(Boolean);
+
+  NUMS.forEach(n => {
+    if (killedNums.has(n)) {
+      countMap[n] = 0;
+      return;
+    }
+    let c = 0;
+    activeFns.forEach(fn => {
+      if (fn(n)) c++;
+    });
+    countMap[n] = c;
+  });
+
+  // 根据模式统计命中号码
+  let hitNums = [];
+  if (activeFns.length === 0) {
+    // 未选条件时，如果只有杀码，则显示未被杀的号码（次数0或1）
+    hitNums = NUMS.filter(n => !killedNums.has(n));
+  } else if (currentMode === 'stat') {
+    // 统计模式：出现次数 >= 1
+    hitNums = NUMS.filter(n => !killedNums.has(n) && countMap[n] > 0);
+  } else {
+    // 交集模式：满足所有已选条件
+    hitNums = NUMS.filter(n => !killedNums.has(n) && countMap[n] === activeFns.length);
+  }
+
+  document.getElementById('hitTotal').textContent = hitNums.length;
+
+  // 渲染分组列表
+  const groupsEl = document.getElementById('statGroups');
+  groupsEl.innerHTML = '';
+
+  if (activeFns.length === 0) {
+    groupsEl.innerHTML = `<div class="empty-tip">未选择筛选条件，当前展示全部可选号码（共 ${hitNums.length} 码）</div>`;
+  } else if (currentMode === 'and') {
+    // 交集模式展示
+    groupsEl.innerHTML = `
+      <div class="stat-row">
+        <div class="stat-label"><span>同时满足</span></div>
+        <div class="stat-nums">${
+          hitNums.length ? hitNums.map(n => numPillHtml(n)).join('') : '<span style="color:#999;">无符合条件的号码</span>'
+        }</div>
+      </div>`;
+  } else {
+    // 统计模式：按出现次数从高到低分组
+    const buckets = {};
+    hitNums.forEach(n => {
+      const c = countMap[n];
+      if (!buckets[c]) buckets[c] = [];
+      buckets[c].push(n);
+    });
+    const counts = Object.keys(buckets).map(Number).sort((a, b) => b - a);
+    if (counts.length === 0) {
+      groupsEl.innerHTML = `<div class="empty-tip">没有号码命中当前所选条件</div>`;
+    } else {
+      counts.forEach(c => {
+        const row = document.createElement('div');
+        row.className = 'stat-row';
+        row.innerHTML = `
+          <div class="stat-label"><span>出现 ${c} 次 (${buckets[c].length}码)</span></div>
+          <div class="stat-nums">${buckets[c].map(n => numPillHtml(n)).join('')}</div>
+        `;
+        groupsEl.appendChild(row);
+      });
+    }
+  }
+
+  // 渲染49码矩阵球盘
+  const gridEl = document.getElementById('ballGrid');
+  gridEl.innerHTML = '';
+  const maxPossible = Math.max(1, activeFns.length);
+
+  NUMS.forEach(n => {
+    const wave = getWave(n);
+    const c = countMap[n];
+    const isKilled = killedNums.has(n);
+    const isHit = hitNums.includes(n);
+
+    const cell = document.createElement('div');
+    let cls = `ball-cell ${wave}`;
+    if (isKilled) {
+      cls += ' killed';
+    } else if (activeFns.length > 0 && !isHit) {
+      cls += ' dim';
+    } else if (c >= Math.ceil(maxPossible * 0.7) && c > 1) {
+      cls += ' hit-high';
+    } else if (c > 1) {
+      cls += ' hit-mid';
+    }
+    cell.className = cls;
+
+    const numStr = String(n).padStart(2, '0');
+    let badgeText = isKilled ? '杀' : (activeFns.length === 0 ? `${getZodiac(n)}` : `×${c}`);
+    cell.innerHTML = `<div>${numStr}</div><div class="count-badge">${badgeText}</div>`;
+    cell.title = `${numStr}（${getZodiac(n)} / ${wave==='red'?'红波':wave==='blue'?'蓝波':'绿波'}）出现次数：${c}`;
+
+    // 点击球盘可直接杀/取消杀该码
+    cell.onclick = () => {
+      if (killedNums.has(n)) killedNums.delete(n);
+      else killedNums.add(n);
+      renderShaGrid();
+      calculateAndRender();
+    };
+
+    gridEl.appendChild(cell);
+  });
+}
+
+function numPillHtml(n) {
+  const wave = getWave(n);
+  return `<span class="num-pill ${wave}">${String(n).padStart(2, '0')}</span>`;
+}
+
+// ==================== 6. 交互事件 ====================
+function toggleTag(label) {
+  if (selectedTags.has(label)) selectedTags.delete(label);
+  else selectedTags.add(label);
+  renderChooseBox();
+  calculateAndRender();
+}
+
+function setMode(mode) {
+  currentMode = mode;
+  document.getElementById('modeStat').className = mode === 'stat' ? 'active' : '';
+  document.getElementById('modeAnd').className = mode === 'and' ? 'active' : '';
+  calculateAndRender();
+}
+
+function clearAll() {
+  selectedTags.clear();
+  killedNums.clear();
+  renderChooseBox();
+  renderShaGrid();
+  calculateAndRender();
+  showToast('已清空全部条件');
+}
+
+function openShaModal() {
+  renderShaGrid();
+  document.getElementById('shaModal').classList.add('show');
+}
+function closeShaModal() {
+  document.getElementById('shaModal').classList.remove('show');
+}
+function clearSha() {
+  killedNums.clear();
+  renderShaGrid();
+  calculateAndRender();
+}
+
+function buildResultText() {
+  const tagArr = Array.from(selectedTags);
+  let lines = [];
+  lines.push('【挑码助手统计结果】');
+  lines.push(`模式：${currentMode === 'stat' ? '出现次数统计' : '交集筛选'}`);
+  lines.push(`已选条件：${tagArr.length ? tagArr.join('、') : '无'}`);
+  if (killedNums.size) {
+    lines.push(`杀码：${Array.from(killedNums).sort((a,b)=>a-b).map(n=>String(n).padStart(2,'0')).join(' ')}`);
+  }
+
+  const activeFns = tagArr.map(l => TAG_FN_MAP[l]).filter(Boolean);
+  const buckets = {};
+  const hitNums = [];
+
+  NUMS.forEach(n => {
+    if (killedNums.has(n)) return;
+    let c = 0;
+    activeFns.forEach(fn => { if (fn(n)) c++; });
+    if (activeFns.length === 0 || (currentMode === 'stat' && c > 0) || (currentMode === 'and' && c === activeFns.length)) {
+      hitNums.push(n);
+      if (!buckets[c]) buckets[c] = [];
+      buckets[c].push(n);
+    }
+  });
+
+  if (activeFns.length > 0 && currentMode === 'stat') {
+    Object.keys(buckets).map(Number).sort((a,b)=>b-a).forEach(c => {
+      lines.push(`出现${c}次(${buckets[c].length}码)：${buckets[c].map(n=>String(n).padStart(2,'0')).join(' ')}`);
+    });
+  } else {
+    lines.push(`命中号码(${hitNums.length}码)：${hitNums.map(n=>String(n).padStart(2,'0')).join(' ')}`);
+  }
+  return lines.join('\n');
+}
+
+function copyResult() {
+  const text = buildResultText();
+  copyToClipboard(text);
+}
+
+function copyShare() {
+  const text = buildResultText() + '\n（来自挑码助手）';
+  copyToClipboard(text);
+}
+
+function copyToClipboard(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(() => showToast('复制成功'));
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast('复制成功');
+    } catch (e) {
+      showToast('复制失败，请手动复制');
+    }
+    document.body.removeChild(ta);
+  }
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.style.display = 'none'; }, 1600);
+}
+
+// ==================== 7. 初始化 ====================
+renderChooseBox();
+calculateAndRender();
+</script>
+</body>
+</html>
